@@ -1,0 +1,486 @@
+<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#14213d"><link rel="apple-touch-icon" href="icon-192.png">
+<title>Mundo Gestão · Mundo de Soluções</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>
+:root{--n:#14213d;--g:#c9a227;--r:#b22222;--bg:#f2f0ea;--t:#1b2233;--m:#6a7185}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 Georgia,'Times New Roman',serif;background:var(--bg);color:var(--t)}
+button,input,select{font:inherit}
+header{background:var(--n);color:#fff;padding:12px 14px;display:flex;gap:10px;align-items:center;position:sticky;top:0;z-index:5}
+header b{font-size:18px;flex:1;letter-spacing:.3px}header small{color:var(--g)}
+header button{background:none;border:1px solid #fff5;color:#fff;border-radius:6px;padding:4px 10px}
+main{padding:14px 14px 90px;max-width:720px;margin:auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:2px solid var(--n)}
+nav button{flex:1;padding:13px 2px;font-size:13px;border:0;background:none;color:var(--m)}nav .on{color:var(--n);font-weight:700;box-shadow:inset 0 3px var(--g)}
+.card{background:#fff;border-left:4px solid var(--g);padding:11px 13px;margin:8px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}.row small{display:block;color:var(--m)}
+.big{font-size:30px;font-weight:700;color:var(--n)}.red{color:var(--r)}.ok{color:#22703a}
+input,select{width:100%;padding:11px;margin:5px 0;border:1px solid #bbb;background:#fff;border-radius:4px}
+.btn{width:100%;padding:13px;background:var(--n);color:#fff;border:0;border-radius:4px;margin-top:8px;font-weight:700}
+.btn.g{background:var(--g);color:#1b1b1b}.q{display:flex;align-items:center;gap:10px}
+.q button{width:34px;height:34px;border:1px solid var(--n);background:#fff;border-radius:50%}
+h3{margin:18px 0 4px;color:var(--n)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pr{background:#fff;padding:10px;font:13px/1.3 'Courier New',monospace;white-space:pre;overflow-x:auto;border:1px solid #ccc;color:#000}
+@page{margin:2mm}
+@media print{body *{visibility:hidden}.pr,.pr *{visibility:visible}.pr{position:absolute;left:0;top:0;border:0;padding:0;font-size:11px}}
+
+.bank{background:#fff;color:#000;padding:16px;font:13px/1.4 Arial,Helvetica,sans-serif;margin-top:10px;border:1px solid #ccc}
+.bank h2{margin:10px 0 2px;font-size:18px;color:#14213d}.bank h4{margin:16px 0 4px;font-size:13px;color:#14213d;border-bottom:2px solid #c9a227;padding-bottom:2px;break-after:avoid}
+.bank .bh{display:flex;flex-direction:column;gap:2px;border-bottom:3px solid #14213d;padding-bottom:8px}.bank .bh b{font-size:17px;color:#14213d}.bank .bh span{font-size:12px;color:#444}
+.bank .sub{margin:4px 0;color:#444;font-size:12px}.bank table{width:100%;border-collapse:collapse}.bank th{background:#14213d;color:#fff;text-align:left;padding:4px 6px;font-size:12px}
+.bank td{padding:4px 6px;border-bottom:1px solid #ddd;vertical-align:top}.bank .n{text-align:right;white-space:nowrap}.bank td small{color:#666}
+.bank thead{display:table-header-group}.bank tr{break-inside:avoid}.bank .notes{padding-left:18px;font-size:12px;color:#222}.bank .sig{margin-top:34px;font-size:12px}
+.np{margin:8px 0}.np small{display:block;color:var(--m);margin-top:6px}
+@page bank{size:A4;margin:12mm}
+@media print{body.tb{background:#fff}body.tb header,body.tb nav,body.tb .np{display:none}body.tb *{visibility:visible}body.tb main{padding:0;max-width:none}body.tb .bank{page:bank;border:0;padding:0;margin:0;font-size:11px}}
+</style></head><body><div id="app"></div>
+<script>
+// ====== CONFIGURAÇÃO (cole aqui as chaves do Supabase; vazio = só neste aparelho) ======
+const SUPABASE_URL='https://kxoxfsgzoxrsngiuhdtt.supabase.co', SUPABASE_KEY='sb_publishable_k1NOn_z72ikTJ5uHklub0g_nqrEczW0';
+// ========================================================================================
+const W=['Gaveta','Cofre','Banco/POS','M-Pesa','E-Mola','mKesh','Bolso do dono'];
+let S;try{S=JSON.parse(localStorage.getItem('mg'))}catch(e){}
+S=S||{products:[],clients:[],moves:[],sales:[]};
+let sb=null,user=null,tab='home',cart=[],tm;
+const $=s=>document.querySelector(s),uid=()=>Math.random().toString(36).slice(2,9);
+const f=n=>'MT '+Number(n||0).toLocaleString('pt-PT',{minimumFractionDigits:2,maximumFractionDigits:2});
+const bal=w=>S.moves.filter(m=>m.w===w).reduce((a,m)=>a+m.a,0);
+const P=id=>S.products.find(p=>p.id==id);
+const opts=()=>W.map(w=>`<option>${w}</option>`).join('');
+const dt=d=>new Date(d).toLocaleString('pt-PT',{dateStyle:'short',timeStyle:'short'});
+let dc=0;
+const CATS=['Transporte','Alimentação','Compra de material','Renda','Luz, água e internet','Salários','Manutenção','Produção (DTF / sublimação)','Impostos e contabilidade','Taxas bancárias','Despesas diárias','Outras'];
+const T=`Reprografia|Impressão P&B A4|2
+Reprografia|Impressão P&B A4 cartolina|10
+Reprografia|Impressão P&B A3|12
+Reprografia|Impressão cor A4|35
+Reprografia|Impressão cor A4 cartolina|50
+Reprografia|Impressão cor A3|60
+Reprografia|Fotocópia P&B A4|2
+Reprografia|Fotocópia P&B A3|12
+Reprografia|Fotocópia cor A4|35
+Reprografia|Fotocópia cor A3|80
+Reprografia|Scanner (por página)|25
+Reprografia|Plastificação A4|40
+Reprografia|Plastificação A3|100
+Reprografia|Edição de documento complexo|300
+Reprografia|Foto tipo passe (2 fotos)|50
+Reprografia|Foto tipo passe (4 fotos)|100
+Reprografia|Envio de pedido por e-mail|50
+Encadernação|Argola 6 mm (1-15 folhas)|25
+Encadernação|Argola 8 mm (15-30 folhas)|30
+Encadernação|Argola 10 mm (40-50 folhas)|45
+Encadernação|Argola 16 mm (50-70 folhas)|70
+Encadernação|Argola 18 mm (80-120 folhas)|100
+Encadernação|Argola 22 mm (150-250 folhas)|120
+Encadernação|Encadernação capa dura|1800
+Gráfica|Design (logotipo, cartaz)|500
+Gráfica|Maquetização|500
+Gráfica|Criação de certificado|500
+Gráfica|Certificado ou diploma|500
+Gráfica|Cartão de visita papel normal|35
+Gráfica|Cartão de visita laminado|75
+Gráfica|Cartão de visita cartolina|65
+Gráfica|Cartão de visita cartolina laminada|70
+Gráfica|Cartão de visita papel gloss|65
+Gráfica|Folheto frente e verso|60
+Gráfica|Folheto frente e verso gloss|100
+Gráfica|Cartaz / poster|500
+Gráfica|Convite simples|50
+Gráfica|Papel timbrado (50 folhas)|800
+Gráfica|Envelopes (50)|800
+Gráfica|Livro de recibos/facturas A5|550
+Gráfica|Livro de recibos/facturas A4|750
+Gráfica|Bilhetes de cobrança|750
+Gráfica|Topper simples|65
+Gráfica|Topper com edição|100
+Gráfica|Topper A3|300
+Carimbos e personalizados|Carimbo pequeno|1350
+Carimbos e personalizados|Carimbo médio|1500
+Carimbos e personalizados|Carimbo grande|1800
+Carimbos e personalizados|Calendário personalizado|250
+Carimbos e personalizados|Agenda personalizada (nossa)|650
+Carimbos e personalizados|Agenda personalizada (do cliente)|350
+Carimbos e personalizados|Crachá com porta-crachá|100
+Carimbos e personalizados|Crachá PVC|350
+Grande formato|Vinil impresso (m²)|850
+Grande formato|Lona / banner (m²)|850
+Grande formato|Roll-up|8000
+Grande formato|Placa publicitária|1500
+Grande formato|Autocolante papel colante A4|200
+Grande formato|Autocolante em vinil (10 un)|250
+Grande formato|Recorte de vinil (vinil do cliente)|150
+Grande formato|Recorte de vinil (nosso vinil)|250
+Grande formato|Impressão UV A4|600
+Estampagem|Camiseta sublimação|100
+Estampagem|Camiseta DTF|200
+Estampagem|Camiseta DTF logotipo maior|350
+Estampagem|Camiseta nossa sublimação|350
+Estampagem|Camiseta nossa DTF|450
+Estampagem|Boné nosso|350
+Estampagem|Caneta|200
+Estampagem|Chávena simples (do cliente)|150
+Estampagem|Chávena mágica (do cliente)|200
+Estampagem|Chávena simples (nossa)|350
+Estampagem|Chávena mágica (nossa)|400
+Estampagem|Cantil nosso|550
+Estampagem|Plásticos (30)|1800
+Estampagem|Plásticos (50)|3200
+Estampagem|Bordado|200
+Apoio académico|Trabalho científico simples (sem impressão)|350
+Apoio académico|Trabalho científico simples (com impressão)|400
+Apoio académico|Trabalho universitário|400
+Apoio académico|Projecto de campo|1000
+Apoio académico|Monografia completa|25000
+Apoio académico|Dissertação|35000
+Apoio académico|Escolha de tema e proposta|1000
+Apoio académico|Formatação APA|250
+Apoio académico|Capa e contracapa|50
+Apoio académico|Carta de apresentação|50
+Apoio académico|CV|100
+Apoio académico|CV em inglês|250
+Apoio académico|CV personalizado com foto|250
+Apoio académico|Tradução|250
+Apoio académico|Slides|1500
+Legalização|Reserva de nome|500
+Legalização|Registo comercial e alvará|4500
+Legalização|NUIT empresarial|500
+Legalização|Alteração de estatutos|500
+Legalização|Declaração de beneficiários|1500
+Legalização|Contrato / estatuto de sociedade|1000
+Legalização|Licenciamentos + taxa|1500
+Legalização|Certidões|1500
+Legalização|Legalização completa microcrédito|20000
+Legalização|Legalização completa empresa pequena|11000
+Legalização|Legalização completa empresa muito grande|35000
+Projectos e técnicos|Projecto eléctrico|3000
+Projectos e técnicos|Projecto arquitectónico (moradia T2/T3)|5000
+Projectos e técnicos|Projecto de prédio|10000
+Projectos e técnicos|Instalação eléctrica residência T2/T3|25000
+Projectos e técnicos|Instalação eléctrica casa precária|3000
+Eventos e bolos|MC (mestre de cerimónias)|2500
+Eventos e bolos|Ornamentação (material do cliente)|1500
+Eventos e bolos|Aluguer de tapete 3 m (dia)|650
+Eventos e bolos|Aluguer de arco (dia)|500
+Eventos e bolos|Aluguer de mesas de bolo (dia)|1500
+Eventos e bolos|Bolo por encomenda (a partir de)|1200
+Eventos e bolos|Bolo de andares (até)|5000
+Vendas|Vaso de cerâmica pequeno|250
+Vendas|Vaso de cerâmica médio|500
+Vendas|Vaso de cerâmica grande|600
+Material|Argola de 8 mm (unidade)|10|p|2.94
+Material|Argola de 10 mm (unidade)|10|p|2.94
+Material|Papel A4 resma (folha)|2|p|0.82`;
+let busy=false,dirty=false,offline=false,snap={};
+const ARR=['moves','sales','products','clients'];
+function snapAll(){snap={};[...S.products,...S.clients].forEach(x=>snap[x.id]=JSON.stringify({...x,u:0}))}
+function stamp(){const cur={};[...S.products,...S.clients].forEach(x=>{cur[x.id]=1;const k=JSON.stringify({...x,u:0});if(snap[x.id]!==k){x.u=Date.now();snap[x.id]=k}});
+ Object.keys(snap).forEach(id=>{if(!cur[id]){(S.del=S.del||[]).push(id);delete snap[id]}})}
+function mergeS(a,b){
+ const del=new Set([...(a.del||[]),...(b.del||[])]),r={del:[],mig:(a.mig||0)|(b.mig||0),mig2:(a.mig2||0)|(b.mig2||0),mig3:(a.mig3||0)|(b.mig3||0),mig4:(a.mig4||0)|(b.mig4||0),mig5:(a.mig5||0)|(b.mig5||0),mig6:(a.mig6||0)|(b.mig6||0),mig7:(a.mig7||0)|(b.mig7||0)};
+ ARR.forEach(k=>{const m=new Map();[...(b[k]||[]),...(a[k]||[])].forEach(x=>{if(del.has(x.id))return;const o=m.get(x.id);if(!o||(x.u||0)>=(o.u||0))m.set(x.id,x)});r[k]=[...m.values()]});
+ const seen=new Map();r.products=r.products.filter(p=>{const k=(p.name||'').toLowerCase(),o=seen.get(k);if(!o){seen.set(k,p);return true}if((p.u||0)>(o.u||0)){del.add(o.id);seen.set(k,p);return true}del.add(p.id);return false});
+ r.products=r.products.filter(p=>!del.has(p.id));r.del=[...del];
+ r.moves.sort((x,y)=>x.d-y.d);r.sales.sort((x,y)=>x.d-y.d);return r}
+async function sync(push){
+ if(!sb||!user)return;if(busy){if(push)dirty=true;return}
+ busy=true;let e=$('#st');if(e)e.textContent='a sincronizar...';
+ try{
+  const{data,error}=await sb.from('state').select('data').eq('user_id',user.id).maybeSingle();if(error)throw error;
+  const rd=data&&data.data&&data.data.moves?data.data:null,before=JSON.stringify(S);
+  if(rd)S=mergeS(S,rd);
+  const extra=!rd||push||ARR.some(k=>S[k].length!==(rd[k]||[]).length)||(S.del||[]).length!==(rd.del||[]).length;
+  if(extra){const r=await sb.from('state').upsert({user_id:user.id,data:S,updated_at:new Date().toISOString()});if(r.error)throw r.error}
+  snapAll();const after=JSON.stringify(S);try{localStorage.setItem('mg',after)}catch(x){}
+  if(after!==before&&!/INPUT|SELECT/.test((document.activeElement||{}).tagName||''))render();
+  e=$('#st');if(e)e.textContent='sincronizado '+new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'});
+ }catch(x){e=$('#st');if(e)e.textContent='sem ligação'}
+ busy=false;if(dirty){dirty=false;sync(true)}}
+function save(){stamp();try{localStorage.setItem('mg',JSON.stringify(S))}catch(e){}
+ if(sb&&user){clearTimeout(tm);tm=setTimeout(()=>sync(true),400)}}
+function bk(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='mundo-gestao-'+new Date().toISOString().slice(0,10)+'.json';a.click()}
+
+let by={l:[{m:'',q:'',v:''}],t:'',w:'Gaveta',o:''},ue='';
+const MAT=[['Papel gloss 300g (folha)',5,50,0],['Papel autocolante (folha)',5.6,50,0],['Papel transparente (folha)',2.75,100,0],['Envelope A4',0,0,0],['Envelope A3',0,65,0]];
+const USE={'Topper simples':[['Papel gloss 300g (folha)',1]],'Topper com edição':[['Papel gloss 300g (folha)',1]],'Autocolante papel colante A4':[['Papel autocolante (folha)',1]],'Impressão P&B A4':[['Papel A4 resma (folha)',1]],'Impressão cor A4':[['Papel A4 resma (folha)',1]],'Fotocópia P&B A4':[['Papel A4 resma (folha)',1]],'Fotocópia cor A4':[['Papel A4 resma (folha)',1]],'Argola 8 mm (15-30 folhas)':[['Argola de 8 mm (unidade)',1]],'Argola 10 mm (40-50 folhas)':[['Argola de 10 mm (unidade)',1]]};
+function mig(){if(S.mig)return;const fnd=n=>S.products.find(p=>p.name.toLowerCase()==n.toLowerCase());
+ MAT.forEach(([n,c,k,pr])=>{if(!fnd(n))S.products.push({id:uid(),name:n,cat:'Material',type:'p',cost:c,price:pr,stock:k})});
+ const a4=fnd('Papel A4 resma (folha)');if(a4){a4.cost=0.6;a4.cat='Material'}
+ Object.entries(USE).forEach(([n,u])=>{const p=fnd(n);if(p&&!p.use)p.use=u.map(([m,q])=>({n:m,q}))});
+ S.mig=1;save()}
+function stk(){const ms=S.products.filter(p=>p.type=='p');
+ return `<button class="btn g" onclick="go('buy')">Registar compra de material</button><h3>Materiais e stock</h3>`+ms.map(p=>`<div class="card row"><span>${p.name}<small>custo ${f(p.cost)} por unidade</small></span><b class="${p.stock<=Math.max(p.min||0,0)?'red':'ok'}">${+p.stock.toFixed(2)}</b><button onclick="edP('${p.id}')">✎</button></div>`).join('')+
+ `<h3>Material gasto por serviço</h3><input placeholder="Buscar serviço" oninput="flt(this.value)">`+S.products.filter(p=>p.type=='s').map(p=>`<div class="card row it" data-n="${p.name.toLowerCase()}"><span>${p.name}<small>${(p.use||[]).map(u=>u.q+'× '+u.n).join(', ')||'sem material ligado'}</small></span><button onclick="useEd('${p.id}')">⚙</button></div>`).join('')}
+function buy(){const ms=S.products.filter(p=>p.type=='p');
+ return `<button onclick="go('stk')">← Voltar</button><h3>Compra de material</h3>`+by.l.map((x,i)=>`<div class=card><select onchange="by.l[${i}].m=this.value"><option value="">Material</option>${ms.map(p=>`<option value="${p.id}" ${x.m==p.id?'selected':''}>${p.name}</option>`).join('')}</select><div class=grid><input type=number inputmode=decimal placeholder="Unidades" value="${x.q}" oninput="by.l[${i}].q=this.value"><input type=number inputmode=decimal placeholder="Valor pago (MT)" value="${x.v}" oninput="by.l[${i}].v=this.value"></div></div>`).join('')+
+ `<button class=btn onclick="by.l.push({m:'',q:'',v:''});render()">+ Outro material</button><input type=number inputmode=decimal placeholder="Transporte (MT, opcional)" value="${by.t}" oninput="by.t=this.value"><input type=number inputmode=decimal placeholder="Parte paga do seu bolso (MT, opcional)" value="${by.o||''}" oninput="by.o=this.value"><select onchange="by.w=this.value">${W.map(w=>`<option ${by.w==w?'selected':''}>${w}</option>`).join('')}</select><button class="btn g" onclick=saveBuy()>Guardar compra</button>`}
+function saveBuy(){const L=by.l.filter(x=>x.m&&+x.q>0),t=+by.t||0;if(!L.length)return alert('Escolha o material e as unidades.');
+ const sum=L.reduce((a,x)=>a+(+x.v||0),0),tot=sum+t,ow=Math.min(Math.max(+by.o||0,0),tot),wp=tot-ow;
+ if(wp>0&&by.w!='Bolso do dono'&&bal(by.w)<wp&&!confirm('Saldo de '+by.w+' insuficiente. Registar mesmo assim?'))return;
+ const nm=[];L.forEach(x=>{const p=P(x.m),v=+x.v||0,q=+x.q,sh=sum?t*v/sum:t/L.length,uc=(v+sh)/q;p.cost=p.stock>0?(p.stock*p.cost+q*uc)/(p.stock+q):uc;p.cost=Math.round(p.cost*10000)/10000;p.stock+=q;nm.push(q+' '+p.name)});
+ const t0='Compra: '+nm.join(', '),d=Date.now();
+ if(wp>0)S.moves.push({id:uid(),d,k:'despesa',c:'Compra de material',t:t0,w:by.w,a:-wp});
+ if(ow>0)S.moves.push({id:uid(),d,k:'despesa',c:'Compra de material',t:t0+' (do bolso do dono)',w:'Bolso do dono',a:-ow});
+ by={l:[{m:'',q:'',v:''}],t:'',w:'Gaveta',o:''};save();go('stk');alert('Compra registada.')}
+function useEd(id){ue=id;go('use')}
+function use(){const p=P(ue),ms=S.products.filter(x=>x.type=='p');
+ return `<button onclick="go('stk')">← Voltar</button><h3>${p.name}</h3><small>Material gasto em cada venda</small>`+(p.use||[]).map((u,i)=>`<div class="card row"><span>${u.q}× ${u.n}</span><button onclick="rmUse(${i})">✕</button></div>`).join('')+
+ `<select id=um><option value="">Material</option>${ms.map(m=>`<option>${m.name}</option>`).join('')}</select><input id=uq type=number inputmode=decimal placeholder="Quantidade por venda" value=1><button class=btn onclick=addUse()>Adicionar</button>`}
+function addUse(){const p=P(ue),n=$('#um').value,q=+$('#uq').value;if(!n||!q)return alert('Escolha o material e a quantidade.');(p.use=p.use||[]).push({n,q});save();render()}
+function rmUse(i){P(ue).use.splice(i,1);save();render()}
+
+function mig2(){if(S.mig2)return;const fnd=n=>S.products.find(p=>p.name.toLowerCase()==n.toLowerCase());
+ const mk=(n,cost,stock,price,min)=>{let p=fnd(n);if(!p){p={id:uid(),name:n,cat:'Material',type:'p',cost,price,stock};S.products.push(p)}p.cat='Material';p.price=price;p.min=min;return p};
+ mk('Papel cartolina roxo (folha)',0,98,10,10);mk('Papel transparente (folha)',2.75,100,10,10);
+ mk('Envelope A4',0,0,10,10);mk('Envelope A3',0,65,20,10);
+ ['6','16','18','22'].forEach(m=>{const p=fnd('Argola de '+m+' mm (unidade)')||mk('Argola de '+m+' mm (unidade)',0,0,0,5);p.min=p.min||5});
+ [['Papel gloss 300g (folha)',10],['Papel autocolante (folha)',10],['Papel A4 resma (folha)',50],['Argola de 8 mm (unidade)',10],['Argola de 10 mm (unidade)',10]].forEach(([n,m])=>{const p=fnd(n);if(p&&!p.min)p.min=m});
+ const enc={'6 mm (1-15 folhas)':'6','8 mm (15-30 folhas)':'8','10 mm (40-50 folhas)':'10','16 mm (50-70 folhas)':'16','18 mm (80-120 folhas)':'18','22 mm (150-250 folhas)':'22'};
+ Object.entries(enc).forEach(([k,m])=>{const p=fnd('Argola '+k);if(p)p.use=[{n:'Argola de '+m+' mm (unidade)',q:1},{n:'Papel transparente (folha)',q:1},{n:'Papel cartolina roxo (folha)',q:1}]});
+ const a8=fnd('Argola 8 mm (15-30 folhas)');if(a8)a8.price=35;
+ S.mig2=1;save()}
+
+const BIZ={n:'MUNDO DE SOLUCOES, SU, LDA',nuit:'4001956433',tel:'84 93 25 094',end:'Nampula'};
+let cols=32,ask=false,rsel='';try{cols=+localStorage.getItem('mgcols')||32;ask=localStorage.getItem('mgask')=='1'}catch(e){}
+const key=d=>{const t=new Date(d);return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')};
+let rday=key(Date.now());
+const nd=x=>String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,''),m2=n=>(+n||0).toFixed(2),esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const ln=(a,b)=>{a=nd(a);b=String(b);const w=cols-b.length-1;return (a.length>w?a.slice(0,w):a.padEnd(w))+' '+b};
+const ct=x=>{x=nd(x);return ' '.repeat(Math.max(0,Math.floor((cols-x.length)/2)))+x},hr=()=>'-'.repeat(cols);
+function recTxt(s){const L=[ct(BIZ.n),ct('NUIT '+BIZ.nuit),ct(BIZ.end+' - '+BIZ.tel),hr(),'RECIBO No '+(S.sales.indexOf(s)+1),nd(dt(s.d)),hr()];
+ s.items.forEach(x=>{L.push(nd(x.q+' x '+x.n).slice(0,cols));L.push(ln('   '+m2(x.p)+' un',m2(x.q*x.p)))});
+ L.push(hr());const sub=s.items.reduce((a,x)=>a+x.q*x.p,0);
+ if(s.dc){L.push(ln('Subtotal',m2(sub)));L.push(ln('Desconto','-'+m2(s.dc)))}
+ L.push(ln('TOTAL (MT)',m2(s.tot)));L.push(ln('Pago',m2(s.paid)));
+ if(s.paid<s.tot){const c=S.clients.find(x=>x.id==s.cl);L.push(ln('Em divida',m2(s.tot-s.paid)));if(c)L.push(nd('Cliente: '+c.name).slice(0,cols))}
+ L.push(hr());L.push(ct('Obrigado pela preferencia'));return L.join('\n')}
+function repTxt(day){
+ const vs=S.sales.filter(s=>key(s.d)==day),mv=S.moves.filter(m=>key(m.d)==day&&m.w!='Bolso do dono'&&m.k!='transf'),ow=S.moves.filter(m=>key(m.d)==day&&m.w=='Bolso do dono'&&m.a<0).reduce((a,m)=>a-m.a,0);
+ const tot=vs.reduce((a,s)=>a+s.tot,0),cred=vs.reduce((a,s)=>a+s.tot-s.paid,0),luc=vs.reduce((a,s)=>a+s.tot-s.items.reduce((b,i)=>b+i.c*i.q,0),0),ent={},sai={},it={};
+ mv.filter(m=>m.a>0).forEach(m=>ent[m.w]=(ent[m.w]||0)+m.a);
+ mv.filter(m=>m.a<0).forEach(m=>{const c=m.k=='despesa'?(m.c||'Outras'):m.t;sai[c]=(sai[c]||0)-m.a});
+ vs.forEach(s=>s.items.forEach(x=>{const o=it[x.n]||(it[x.n]={q:0,v:0});o.q+=x.q;o.v+=x.q*x.p}));
+ const E=Object.values(ent).reduce((a,b)=>a+b,0),X=Object.values(sai).reduce((a,b)=>a+b,0);
+ const L=[ct(BIZ.n),ct('RELATORIO DIARIO'),ct(day.split('-').reverse().join('/')),hr(),ln('Vendas ('+vs.length+')',m2(tot)),ln('A credito',m2(cred)),ln('Lucro estimado',m2(luc)),hr(),'ENTRADAS'];
+ Object.entries(ent).forEach(([w,v])=>L.push(ln(' '+w,m2(v))));L.push(ln('Total entradas',m2(E)),hr(),'SAIDAS');
+ Object.entries(sai).forEach(([c,v])=>L.push(ln(' '+c,m2(v))));L.push(ln('Total saidas',m2(X)));
+ if(ow)L.push(ln('Pago do bolso do dono',m2(ow)));
+ L.push(hr(),ln('SALDO DO DIA',m2(E-X)),hr(),'ITENS VENDIDOS');
+ Object.entries(it).forEach(([n,o])=>L.push(ln(' '+o.q+' x '+n,m2(o.v))));
+ L.push(hr(),nd('Emitido '+dt(Date.now())));return L.join('\n')}
+function colsSel(){return `<select onchange="cols=+this.value;try{localStorage.setItem('mgcols',cols)}catch(e){}render()"><option value=32 ${cols==32?'selected':''}>Papel 58 mm (32 colunas)</option><option value=42 ${cols==42?'selected':''}>Papel 80 mm (42 colunas)</option><option value=48 ${cols==48?'selected':''}>Papel 80 mm (48 colunas)</option></select>`}
+function rep(){const vs=S.sales.filter(s=>key(s.d)==rday);
+ return `<button onclick="go('home')">← Voltar</button><h3>Relatório do dia</h3><input type=date value="${rday}" onchange="rday=this.value||rday;render()">${colsSel()}<pre class=pr>${esc(repTxt(rday))}</pre><button class=btn onclick="prt()">Imprimir (computador / Epson)</button><button class="btn g" onclick="cpy()">Copiar texto (PDA)</button>
+ <label style="display:block;margin:12px 0"><input type=checkbox style="width:auto" ${ask?'checked':''} onchange="ask=this.checked;try{localStorage.setItem('mgask',ask?'1':'0')}catch(e){}"> Perguntar pelo recibo depois de cada venda</label><h3>Recibos do dia</h3>`+
+ (vs.length?vs.map(s=>`<div class="card row"><span>${dt(s.d)}<small>${s.items.map(x=>x.q+'× '+x.n).join(', ')}</small></span><b>${f(s.tot)}</b><button onclick="rsel='${s.id}';go('rec')">Recibo</button></div>`).join(''):'<div class=card>Sem vendas neste dia.</div>')}
+function rec(){const s=S.sales.find(x=>x.id==rsel);if(!s)return `<button onclick="go('rep')">← Voltar</button>`;
+ return `<button onclick="go('rep')">← Voltar</button><h3>Recibo</h3>${colsSel()}<pre class=pr>${esc(recTxt(s))}</pre><button class=btn onclick="prt()">Imprimir (computador / Epson)</button><button class="btn g" onclick="cpy()">Copiar texto (PDA)</button>`}
+function prt(){window.print()}
+function cpy(){const t=document.querySelector('.pr').textContent;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>alert('Texto copiado. No PDA, abra o PrintDemo, cole em "Input print" e toque em imprimir.')).catch(()=>alert('Não foi possível copiar.'))}
+const NOV={"v":[["2026-11-10","Gaveta",100,0],["2026-11-10","E-Mola",30,0],["2026-11-10","Gaveta",14,0],["2026-11-10","Gaveta",10,0],["2026-11-10","Gaveta",10,0],["2026-11-11","Gaveta",2,0],["2026-11-11","Gaveta",10,0],["2026-11-11","Gaveta",10,0],["2026-11-11","Gaveta",100,50],["2026-11-11","Gaveta",150,0],["2026-11-11","E-Mola",30,0],["2026-11-12","Gaveta",2300,1000],["2026-11-12","Gaveta",1700,600],["2026-11-12","E-Mola",100,0],["2026-11-12","Gaveta",50,0],["2026-11-12","Gaveta",60,10],["2026-11-13","Gaveta",14,0],["2026-11-13","Gaveta",50,20],["2026-11-13","Gaveta",35,0],["2026-11-13","Gaveta",118,0],["2026-11-13","Gaveta",50,0],["2026-11-13","E-Mola",100,0],["2026-11-13","Gaveta",50,50],["2026-11-13","Gaveta",70,0],["2026-11-13","Gaveta",230,0],["2026-11-13","Gaveta",20,0],["2026-11-16","Gaveta",10,0],["2026-11-16","Gaveta",494,118],["2026-11-16","E-Mola",150,0],["2026-11-16","Gaveta",24,8],["2026-11-18","Gaveta",100,0],["2026-11-18","Gaveta",6,0],["2026-11-18","Gaveta",14,0],["2026-11-18","Gaveta",35,0],["2026-11-18","Gaveta",100,100],["2026-11-19","Gaveta",90,0],["2026-11-19","Gaveta",14,0],["2026-11-19","Gaveta",50,0],["2026-11-19","Gaveta",200,0],["2026-11-23","Gaveta",3240,2160],["2026-11-23","Gaveta",360,0],["2026-11-23","Gaveta",10,0],["2026-11-23","Gaveta",35,0],["2026-11-24","Gaveta",252,0],["2026-11-24","Gaveta",50,0],["2026-11-27","Gaveta",80,0],["2026-11-27","Gaveta",70,0],["2026-11-27","Gaveta",10,0],["2026-11-27","Gaveta",10,0]],"x":[["2026-11-18","Malenbe","R","Gaveta",100],["2026-11-18","Amir e Sulu","Transporte","Gaveta",150],["2026-11-12","Compra de Almoço","Alimentação","Gaveta",100],["2026-11-18","Valentim","R","E-Mola",100],["2026-11-12","NUIT","Impostos e contabilidade","Gaveta",160],["2026-11-12","Contabilista","Impostos e contabilidade","Gaveta",208],["2026-11-18","Taxa bancária: Valentim","Taxas bancárias","Gaveta",3],["2026-11-12","Pagamento Dona Sara","Outras","Gaveta",1000],["2026-11-12","Perdão de Dívida: Laquisson","P","",400],["2026-11-12","Taxa bancária: saída de ontem sultane e amir","Taxas bancárias","Gaveta",10],["2026-11-16","Valentim casa","R","Gaveta",180],["2026-11-12","DTF IRS","Produção (DTF / sublimação)","Gaveta",270],["2026-11-12","Almoço","Alimentação","E-Mola",160],["2026-11-12","COMPRA STOCK: Papel Autocolante A4","Compra de material","Cofre",320],["2026-11-12","Impressão Sublimação 15","Produção (DTF / sublimação)","Gaveta",225],["2026-11-12","Taxa bancária: Compra de Almoço","Taxas bancárias","Gaveta",3],["2026-11-12","Perdão de Dívida: Laquisson","P","",400],["2026-11-12","Casa Valentim","R","Gaveta",120],["2026-11-12","Perdão de Dívida: Laquisson","P","",400],["2026-11-12","saída de ontem sultane e amir","Transporte","Gaveta",300],["2026-11-18","Valentim","R","Gaveta",250],["2026-11-12","COMPRA STOCK: Papel Topper A4 300g","Compra de material","Cofre",165],["2026-11-19","Almoço e água","Alimentação","Gaveta",110],["2026-11-13","retirada de valor não existente","R","Gaveta",1400],["2026-11-12","PCA dispesa","Outras","Gaveta",500],["2026-11-18","Valentim","R","Gaveta",115],["2026-11-18","Agua","Luz, água e internet","Gaveta",30],["2026-11-12","COMPRA STOCK: Envelope A3","Compra de material","Cofre",230],["2026-11-12","DTF IMPRESSÃO","Produção (DTF / sublimação)","Gaveta",200],["2026-11-12","Resma A4, Toner 85A","Compra de material","Gaveta",1000],["2026-11-12","Taxa bancária: DTF IRS","Taxas bancárias","Gaveta",10],["2026-11-12","Taxa bancária: Pagamento Dona Sara","Taxas bancárias","Gaveta",10],["2026-11-23","Almoco","Alimentação","Gaveta",60],["2026-11-23","divida tonito","Outras","Gaveta",200],["2026-11-23","Compra de Resma A4","Compra de material","Gaveta",150],["2026-11-23","compra de energia","Luz, água e internet","Gaveta",40],["2026-11-23","VALENTIM","R","Gaveta",310],["2026-11-23","divida insenso e caneta","Outras","Gaveta",25],["2026-11-23","agua","Luz, água e internet","Gaveta",15],["2026-11-23","DTF","Produção (DTF / sublimação)","Gaveta",140]],"c":[["Caldino","874143626",1000],["Laquisson","",400],["Mrst. Cuahela","",621],["Calton David","",1875],["Tonito Taxi","876649524",200],["Lili Ademo","",150]]};
+const KL={venda:'Venda',recebimento:'Recebimento de cliente',aporte:'Entrada / aporte',retirada:'Retirada do sócio',perdao:'Perdão de dívida (sem movimento de caixa)',transf:'Transferência entre carteiras'};
+let xf={a:'',b:'',w:'',k:''};
+function mig3(){if(S.mig3)return;
+ const T0=s=>new Date(s+'T12:00:00+02:00').getTime(),dl=S.del||[],fnd=n=>S.products.find(p=>p.name.toLowerCase()==n.toLowerCase()),
+ has=id=>dl.includes(id)||S.sales.some(x=>x.id==id)||S.moves.some(x=>x.id==id);
+ NOV.v.forEach(([d,w,a,ds],i)=>{const id='k-v'+i;if(has(id))return;const t=T0(d)+i*1000;
+  S.sales.push({id,d:t,items:[{n:'Vendas de balcão (importado do Knovira)',q:1,p:a+ds,c:0}],tot:a,dc:ds,paid:a,cl:'',src:'knovira'});
+  S.moves.push({id:'k-vm'+i,d:t,k:'venda',t:'Venda de balcão'+(ds?' (desconto '+ds+')':''),w,a,src:'knovira'})});
+ NOV.x.forEach(([d,t,c,w,a],i)=>{const id='k-x'+i;if(has(id))return;const dd=T0(d)+i*1000;
+  if(c=='R')S.moves.push({id,d:dd,k:'retirada',c:'Retirada do sócio',t,w,a:-a,src:'knovira'});
+  else if(c=='P')S.moves.push({id,d:dd,k:'perdao',c:'Perdão de dívida',t,w:'',a:-a,src:'knovira'});
+  else S.moves.push({id,d:dd,k:'despesa',c,t,w,a:-a,src:'knovira'})});
+ NOV.c.forEach(([n,ph,v],i)=>{const o=S.clients.find(x=>x.name.toLowerCase()==n.toLowerCase());if(o)o.debt+=v;else S.clients.push({id:'k-c'+i,name:n,phone:ph,debt:v})});
+ [['k-j1','2026-11-27',2800],['k-j2','2026-11-28',2800]].forEach(([id,d,v],i)=>{if(has(id))return;const t=T0(d)+60000+i;
+  S.sales.push({id,d:t,items:[{n:'Trabalho prestado (a detalhar)',q:1,p:v,c:0}],tot:v,dc:0,paid:v,cl:''});
+  S.moves.push({id:id+'m',d:t,k:'venda',t:'Venda (trabalho prestado)',w:'E-Mola',a:v})});
+ if(!has('k-j3')){const enc=fnd('Argola 10 mm (40-50 folhas)'),a4=fnd('Papel A4 resma (folha)');let ce=0,ca=0;
+  (enc&&enc.use||[]).forEach(u=>{const m=fnd(u.n);if(m){m.stock=Math.max(0,m.stock-u.q);ce+=m.cost*u.q}});if(a4){a4.stock=Math.max(0,a4.stock-59);ca=a4.cost*59}
+  const t=T0('2026-11-28')+61000;S.sales.push({id:'k-j3',d:t,items:[{n:'Impressão de monografias (59 págs.)',q:1,p:314,c:ca},{n:'Encadernação com argola 10 mm',q:1,p:65,c:ce}],tot:379,dc:0,paid:379,cl:''});
+  S.moves.push({id:'k-j3m',d:t,k:'venda',t:'Venda (monografias impressas e encadernadas)',w:'M-Pesa',a:379})}
+ S.mig3=1;save()}
+
+function mig4(){if(S.mig4)return;
+ const T0=s=>new Date(s+'T12:00:00+02:00').getTime(),dl=S.del||[],has=id=>dl.includes(id)||S.sales.some(x=>x.id==id)||S.moves.some(x=>x.id==id);
+ const j=S.moves.find(m=>m.id=='k-j3m');if(j&&j.w=='E-Mola')j.w='M-Pesa';
+ if(!has('k-p1')){const t=T0('2026-11-20')+62000;S.sales.push({id:'k-p1',d:t,items:[{n:'Impressão a cores A4 (700 × 25 MT)',q:700,p:25,c:0}],tot:17500,dc:0,paid:17500,cl:''});
+  S.moves.push({id:'k-p1m',d:t,k:'venda',t:'Venda (700 impressões a cores, em dinheiro; data aprox.)',w:'Gaveta',a:17500})}
+ [['k-y1','Porta-crachás, 4 embalagens (data aprox.)','Compra de material',1000],['k-y2','Resma A4, 1 caixa (data aprox.)','Compra de material',1250],['k-y3','TV Cabo: entrada e montagem de internet (data aprox.)','Luz, água e internet',2800]].forEach(([id,t,c,v],i)=>{
+  if(!has(id))S.moves.push({id,d:T0('2026-11-25')+63000+i,k:'despesa',c,t,w:'Gaveta',a:-v})});
+ S.mig4=1;save()}
+
+function mig5(){if(S.mig5)return;
+ const T0=s=>new Date(s+'T12:00:00+02:00').getTime(),dl=S.del||[],has=id=>dl.includes(id)||S.moves.some(x=>x.id==id);
+ [['k-z1','2026-11-25','Argolas novas (data aprox.)','Compra de material',650],
+ ].forEach(([id,d,t,c,v],i)=>{if(!has(id))S.moves.push({id,d:T0(d)+64000+i,k:'despesa',c,t,w:'Gaveta',a:-v})});
+ S.mig5=1;save()}
+
+function mig6(){if(S.mig6)return;
+ const T0=s=>new Date(s+'T12:00:00+02:00').getTime(),dl=S.del||[],has=id=>dl.includes(id)||S.sales.some(x=>x.id==id)||S.moves.some(x=>x.id==id),fnd=n=>S.products.find(p=>p.name.toLowerCase()==n.toLowerCase());
+ ['k-z2','k-z3','k-z4'].forEach(id=>{if(S.moves.some(m=>m.id==id))S.moves=S.moves.filter(m=>m.id!=id);if(!(S.del||[]).includes(id))(S.del=S.del||[]).push(id)});
+ const tv=S.moves.find(m=>m.id=='k-y3');if(tv)tv.d=T0('2026-11-26')+63002;
+ if(!fnd('Argola de 32 mm (unidade)'))S.products.push({id:uid(),name:'Argola de 32 mm (unidade)',cat:'Material',type:'p',cost:19.7,price:120,stock:33,min:5});
+ const dd=n=>'2026-11-'+String(n).padStart(2,'0'),U=[10,11,12,13,16,17,18,19,20,23,24,25,26,27];let n=0;
+ const L=[['Transporte Sultan',[16,17,19,20,21,23,24,25,26,27,28],100],['Transporte Amir',U.filter(x=>x!=12&&x!=18),50],['Subsídio do segurança',U,30],['Almoço',U.filter(x=>![12,18,19,23].includes(x)),80]];
+ L.forEach(([t,ds,v])=>ds.forEach(x=>{const id='k-d'+(n++);if(!has(id))S.moves.push({id,d:T0(dd(x))+70000+n,k:'despesa',c:'Despesas diárias',t,w:'Gaveta',a:-v})}));
+ if(!has('k-q1')){const t=T0(dd(26))+65000;S.sales.push({id:'k-q1',d:t,items:[{n:'Estampagem de camisas (32 × 65 MT)',q:32,p:65,c:0}],tot:2080,dc:0,paid:2080,cl:''});
+  S.moves.push({id:'k-q1m',d:t,k:'venda',t:'Venda (32 camisas estampadas, data aprox.)',w:'Gaveta',a:2080})}
+ if(!has('k-q2'))S.moves.push({id:'k-q2',d:T0(dd(23))+66000,k:'despesa',c:'Produção (DTF / sublimação)',t:'Impressão de sublimação (15 camisas)',w:'Gaveta',a:-325});
+ if(!has('k-q3'))S.moves.push({id:'k-q3',d:T0(dd(23))+66001,k:'despesa',c:'Produção (DTF / sublimação)',t:'DTF (15 camisas; 345 no total, 140 já lançados)',w:'Gaveta',a:-205});
+ if(!has('k-r1'))S.moves.push({id:'k-r1',d:T0(dd(27))+67000,k:'retirada',c:'Retirada do sócio',t:'Retirada: 1.ª prestação do balcão takeaway (cafetaria)',w:'Gaveta',a:-7000});
+ S.mig6=1;save()}
+let ep='',epb='stk';
+function edP(id){ep=id;epb=tab;go('edit')}
+function edit(){const p=P(ep);if(!p)return `<button onclick="go('${epb}')">← Voltar</button>`;const m=p.type=='p';
+ return `<button onclick="go('${epb}')">← Voltar</button><h3>${esc(p.name)}</h3>
+ <small>Preço de venda (MT)</small><input id=ep1 type=number inputmode=decimal value="${p.price}">
+ <small>Custo por unidade (MT)</small><input id=ep2 type=number inputmode=decimal value="${p.cost}">
+ ${m?`<small>Quantidade atual em stock</small><input id=ep3 type=number inputmode=decimal value="${+p.stock.toFixed(2)}">
+ <small>Entrou mais (somar à quantidade atual; deixe vazio se não)</small><input id=ep4 type=number inputmode=decimal placeholder="0">
+ <small>Avisar quando o stock chegar a</small><input id=ep5 type=number inputmode=decimal value="${p.min||0}">`:''}
+ <button class=btn onclick="saveP()">Guardar</button>`}
+function saveP(){const p=P(ep);if(!p)return;p.price=+$('#ep1').value||0;p.cost=+$('#ep2').value||0;
+ if(p.type=='p'){const q=$('#ep3').value;if(q!=='')p.stock=+q;p.stock+=+$('#ep4').value||0;p.min=+$('#ep5').value||0}
+ save();go(epb)}
+
+function mig7(){if(S.mig7)return;
+ const T0=s=>new Date(s+'T12:00:00+02:00').getTime(),dl=S.del||[],has=id=>dl.includes(id)||S.moves.some(x=>x.id==id);
+ S.moves.filter(m=>/^k-d/.test(m.id)&&/^Transporte (Sultan|Amir)$/.test(m.t)).forEach(m=>{(S.del=S.del||[]).push(m.id)});
+ S.moves=S.moves.filter(m=>!((S.del||[]).includes(m.id)&&/^k-d/.test(m.id)&&/^Transporte (Sultan|Amir)$/.test(m.t)));
+ const D=[10,11,13,16,17,19,20,23,24,25,26,27,28];let n=0;
+ [['Transporte Sultan',100],['Transporte Amir',50]].forEach(([t,v])=>D.forEach(x=>{const id='k-e'+(n++);if(!has(id))S.moves.push({id,d:T0('2026-11-'+String(x).padStart(2,'0'))+71000+n,k:'despesa',c:'Despesas diárias',t,w:'Gaveta',a:-v})}));
+ const d0=T0('2026-11-28')+90000;let i=0;const tr=(a,b,v)=>{v=Math.round(v*100)/100;if(v<=0)return;const id='k-t'+(i++);if(has(id+'a'))return;
+  S.moves.push({id:id+'a',d:d0+i,k:'transf',c:'Transferência',t:'Passagem '+a+' → '+b,w:a,a:-v},{id:id+'b',d:d0+i,k:'transf',c:'Transferência',t:'Passagem '+a+' → '+b,w:b,a:v})};
+ tr('E-Mola','Gaveta',bal('E-Mola'));tr('M-Pesa','Gaveta',bal('M-Pesa'));tr('Gaveta','Cofre',10000-bal('Cofre'));
+ S.mig7=1;save()}
+function addT(){const a=$('#tf1').value,b=$('#tf2').value,v=+$('#tfv').value;if(!v||v<=0||a==b)return alert('Escolha carteiras diferentes e o valor.');
+ if(a!='Bolso do dono'&&bal(a)<v&&!confirm('Saldo de '+a+' insuficiente. Registar mesmo assim?'))return;const d=Date.now(),t='Passagem '+a+' → '+b,id=uid();
+ S.moves.push({id:id+'a',d,k:'transf',c:'Transferência',t,w:a,a:-v},{id:id+'b',d,k:'transf',c:'Transferência',t,w:b,a:v});save();render()}
+const fd=d=>{const t=new Date(d);return String(t.getDate()).padStart(2,'0')+'/'+String(t.getMonth()+1).padStart(2,'0')+'/'+t.getFullYear()};
+function xm(){const a=xf.a?new Date(xf.a+'T00:00:00').getTime():0,b=xf.b?new Date(xf.b+'T23:59:59').getTime():9e15;
+ return S.moves.filter(m=>m.d>=a&&m.d<=b&&(!xf.w||m.w===xf.w)&&(!xf.k||m.k===xf.k)).sort((x,y)=>x.d-y.d)}
+function xs(L){const r={ven:0,rec:0,apo:0,desp:0,ret:0,per:0,cat:{},wal:{}};
+ L.forEach(m=>{const v=Math.abs(m.a);
+  if(m.k=='venda')r.ven+=m.a;else if(m.k=='recebimento')r.rec+=m.a;else if(m.k=='aporte')r.apo+=m.a;else if(m.k=='retirada')r.ret+=v;else if(m.k=='perdao')r.per+=v;else if(m.k=='transf'){}
+  else{r.desp+=v;const c=m.c||'Outras';r.cat[c]=(r.cat[c]||0)+v}
+  if(m.w){const o=r.wal[m.w]||(r.wal[m.w]={i:0,o:0});m.a>0?o.i+=m.a:o.o+=v}});return r}
+function ext(){const L=xm(),r=xs(L);
+ return `<button onclick="go('mov')">← Voltar</button><h3>Extrato de movimentos</h3>
+ <div class=grid><div><small>De</small><input type=date value="${xf.a}" onchange="xf.a=this.value;render()"></div><div><small>Até</small><input type=date value="${xf.b}" onchange="xf.b=this.value;render()"></div></div>
+ <div class=grid><select onchange="xf.w=this.value;render()"><option value="">Todas as carteiras</option>${W.map(w=>`<option ${xf.w==w?'selected':''}>${w}</option>`).join('')}</select>
+ <select onchange="xf.k=this.value;render()"><option value="">Todos os tipos</option>${Object.entries({venda:'Vendas',recebimento:'Recebimentos',despesa:'Despesas',retirada:'Retiradas do sócio',transf:'Transferências',aporte:'Entradas / aportes',perdao:'Perdões de dívida'}).map(([k,l])=>`<option value=${k} ${xf.k==k?'selected':''}>${l}</option>`).join('')}</select></div>
+ <button class=btn onclick="go('bank')">Relatório para o banco (imprimir / PDF)</button>
+ <div class=grid><div class=card><small>Recebido de vendas</small><b class=ok>${f(r.ven)}</b></div><div class=card><small>Despesas da empresa</small><b class=red>${f(r.desp)}</b></div><div class=card><small>Retiradas do sócio</small><b>${f(r.ret)}</b></div><div class=card><small>Resultado de caixa</small><b>${f(r.ven+r.rec-r.desp)}</b></div></div>
+ <h3>${L.length} movimentos</h3>`+L.map(m=>`<div class="card row"><span>${m.t}<small>${fd(m.d)} · ${m.k=='despesa'?(m.c||'Outras'):KL[m.k]||m.k}${m.w?' · '+m.w:''}</small></span><b class="${m.a<0?'red':'ok'}">${f(m.a)}</b><button onclick="delM('${m.id}')">✕</button></div>`).join('')}
+function bank(){const f=n=>'MT '+(n<0?'-':'')+Math.abs(n).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.'),L=xm(),r=xs(L),a=L.length?L[0].d:Date.now(),b=L.length?L[L.length-1].d:Date.now(),lo=xf.a?new Date(xf.a+'T00:00:00').getTime():0,hi=xf.b?new Date(xf.b+'T23:59:59').getTime():9e15,vs=S.sales.filter(s=>s.d>=lo&&s.d<=hi),
+ gross=vs.reduce((t,s)=>t+s.items.reduce((u,i)=>u+i.p*i.q,0),0),disc=vs.reduce((t,s)=>t+(s.dc||0),0),rd=gross-disc,dia={};
+ L.filter(m=>m.k=='venda'||m.k=='recebimento').forEach(m=>{const k=key(m.d),o=dia[k]||(dia[k]={n:0,v:0});o.n++;o.v+=m.a});
+ const net=r.ven+r.rec-r.desp,cl=S.clients.filter(c=>c.debt>0).sort((x,y)=>y.debt-x.debt),rc=cl.reduce((t,c)=>t+c.debt,0),R=(l,v,c)=>`<tr><td>${l}</td><td class=n ${c?'style="'+c+'"':''}>${f(v)}</td></tr>`,
+ th=h=>`<thead><tr>${h.map((x,i)=>`<th ${i>0&&/MT|Valor|Entrada|Saída|Líquido|Nº/.test(x)?'class=n':''}>${x}</th>`).join('')}</tr></thead>`;
+ return `<div class=np><button onclick="go('ext')">← Voltar</button><button class=btn onclick="prt()">Imprimir / Guardar em PDF</button><small>No telemóvel: Imprimir → "Guardar como PDF" → partilhar o ficheiro com o banco, ou tirar foto à folha impressa.</small></div>
+ <div class=bank><div class=bh><b>${BIZ.n}</b><span>NUIT ${BIZ.nuit.replace(/(\d{3})(\d{3})(\d{3})/,'$1 $2 $3')} · ${BIZ.end}, Moçambique · Tel. ${BIZ.tel}</span></div>
+ <h2>Relatório de movimentos e resultados</h2><p class=sub>Período: <b>${fd(a)}</b> a <b>${fd(b)}</b>${xf.w?' · Carteira: '+xf.w:''} · Emitido em ${fd(Date.now())}</p>
+ <h4>1. Resumo do período</h4><table><tbody>${R('Vendas brutas (preços de tabela)',gross)}${R('(−) Descontos concedidos',-disc)}${R('<b>Recebido de vendas (líquido)</b>',r.ven,'font-weight:700')}${R('Recebimentos de clientes (dívidas)',r.rec)}${R('(−) Despesas da empresa',-r.desp)}${R('<b>Resultado de caixa da actividade</b>',net,'font-weight:700')}${R('(−) Retiradas do sócio',-r.ret)}${R('<b>Resultado retido na empresa</b>',net-r.ret,'font-weight:700')}</tbody></table>
+ ${r.apo?`<p class=sub>Entradas de capital do sócio (não são vendas): ${f(r.apo)}</p>`:''}
+ <h4>2. Movimento por carteira</h4><table>${th(['Carteira','Entradas (MT)','Saídas (MT)','Líquido (MT)'])}<tbody>${Object.entries(r.wal).map(([w,o])=>`<tr><td>${w}</td><td class=n>${f(o.i)}</td><td class=n>${f(o.o)}</td><td class=n>${f(o.i-o.o)}</td></tr>`).join('')}</tbody></table>
+ <h4>3. Despesas da empresa por categoria</h4><table>${th(['Categoria','Valor (MT)'])}<tbody>${Object.entries(r.cat).sort((x,y)=>y[1]-x[1]).map(([c,v])=>`<tr><td>${c}</td><td class=n>${f(v)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class=n><b>${f(r.desp)}</b></td></tr></tbody></table>
+ <h4>4. Entradas por dia</h4><table>${th(['Dia','Nº de entradas','Valor (MT)'])}<tbody>${Object.entries(dia).map(([k,o])=>`<tr><td>${fd(k+'T12:00:00')}</td><td class=n>${o.n}</td><td class=n>${f(o.v)}</td></tr>`).join('')}</tbody></table>
+ <h4>5. Valores a receber de clientes</h4>${cl.length?`<table>${th(['Cliente','Valor em dívida (MT)'])}<tbody>${cl.map(c=>`<tr><td>${c.name}</td><td class=n>${f(c.debt)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class=n><b>${f(rc)}</b></td></tr></tbody></table><p class=sub>Valores ainda não recebidos; não estão incluídos na receita acima.</p>`:'<p class=sub>Sem dívidas de clientes.</p>'}
+ <h4>6. Extrato detalhado</h4><table class=det>${th(['Data','Descrição','Carteira','Entrada (MT)','Saída (MT)'])}<tbody>${L.map(m=>`<tr><td>${fd(m.d)}</td><td>${esc(m.t)}${m.k=='venda'?'':'<br><small>'+(m.k=='despesa'?esc(m.c||'Outras'):KL[m.k]||m.k)+'</small>'}</td><td>${m.w||'—'}</td><td class=n>${m.a>0?f(m.a):''}</td><td class=n>${m.a<0?(m.k=='perdao'?'('+f(-m.a)+')':f(-m.a)):''}</td></tr>`).join('')}</tbody></table>
+ <h4>Notas</h4><ol class=notes><li>Documento de gestão interna, emitido pelo sistema Mundo Gestão a partir dos registos da empresa. <b>Não é extrato bancário nem demonstração financeira auditada.</b></li>
+ <li>Valores em meticais (MT), em base de caixa: contam-se apenas os valores efectivamente recebidos e pagos. Vendas a crédito e dívidas antigas não são contadas como receita até serem recebidas.</li>
+ <li>Os descontos foram concedidos no balcão; as vendas estão registadas pelo valor efectivamente cobrado.</li>
+ <li>As retiradas do sócio (despesas pessoais e levantamentos) estão separadas das despesas da empresa.</li>
+ <li>Perdões de dívida (${f(r.per)}) são anulações de valores a receber; não implicaram saída de dinheiro e não estão nas despesas.</li>
+ <li>Passagens de dinheiro entre carteiras (Gaveta, Cofre, E-Mola, M-Pesa) são movimentos internos: aparecem na tabela por carteira, mas não são receita nem despesa.</li>
+ <li>O saldo inicial das carteiras antes do primeiro registo não está contabilizado; os valores acima são movimentos do período, não saldos.</li>
+ <li>Categorias de despesa atribuídas pela descrição de cada lançamento.</li>
+ <li>Lançamentos com "data aprox." foram registados por declaração do sócio, sem comprovativo emitido; a data é aproximada.</li>
+ <li>"Despesas diárias" (transportes, almoços e subsídio do segurança) foram calculadas a partir das taxas diárias praticadas, sem comprovativo individual de cada dia.</li></ol>
+ <div class=sig>Sócio gerente: ______________________________ &nbsp;&nbsp; Data: ____/____/________</div></div>`}
+
+function go(k){tab=k;render()}
+function render(){
+ if(offline){$('#app').innerHTML=`<header><b>Mundo Gestão</b></header><main><div class=card>Sem ligação ao servidor. Verifique a internet e tente de novo.</div><button class=btn onclick=location.reload()>Tentar de novo</button></main>`;return}
+ if(sb&&!user){$('#app').innerHTML=`<header><b>Mundo Gestão</b></header><main><h3>Entrar</h3><input id=em type=email placeholder="Email"><input id=pw2 type=password placeholder="Senha"><button class=btn onclick="login(0)">Entrar</button><button class="btn g" onclick="login(1)">Criar conta</button></main>`;return}
+ document.body.classList.toggle('tb',tab=='bank');const v={home,sell,cat,mov,cli,stk,buy,use,rep,rec,ext,bank,edit}[tab]();
+ $('#app').innerHTML=`<header><b>Mundo Gestão</b><small id=st>${sb?'':'neste aparelho'}</small>${sb?'<button onclick=out()>Sair</button>':''}</header><main>${v}</main><nav>${[['home','Início'],['sell','Vender'],['cat','Catálogo'],['stk','Stock'],['mov','Caixa'],['cli','Clientes']].map(([k,l])=>`<button class="${tab==k||(k=='home'&&(tab=='rep'||tab=='rec'))||(k=='stk'&&(tab=='buy'||tab=='use'))||(k=='mov'&&(tab=='ext'||tab=='bank'))||(tab=='edit'&&k==epb)?'on':''}" onclick="go('${k}')">${l}</button>`).join('')}</nav>`}
+function home(){
+ const tot=W.filter(w=>w!='Bolso do dono').reduce((a,w)=>a+bal(w),0),rec=S.clients.reduce((a,c)=>a+c.debt,0),
+ stock=S.products.filter(p=>p.type=='p').reduce((a,p)=>a+p.stock*p.cost,0),
+ hj=S.sales.filter(s=>new Date(s.d).toDateString()==new Date().toDateString()),
+ vh=hj.reduce((a,s)=>a+s.tot,0),lh=hj.reduce((a,s)=>a+s.tot-s.items.reduce((b,i)=>b+i.c*i.q,0),0),
+ n=new Date(),ms=S.moves.filter(m=>m.k=='despesa'&&new Date(m.d).getMonth()==n.getMonth()&&new Date(m.d).getFullYear()==n.getFullYear()),
+ bc={};ms.forEach(m=>{const c=m.c||'Outras';bc[c]=(bc[c]||0)-m.a});
+ return `<div class=card><small>Dinheiro disponível</small><div class=big>${f(tot)}</div></div>
+ <button class="btn g" onclick="go('rep')">Relatório do dia e recibos</button><div class=grid><div class=card><small>Vendas hoje</small><b>${f(vh)}</b></div><div class=card><small>Lucro estimado hoje</small><b class=ok>${f(lh)}</b></div>
+ <div class=card><small>A receber de clientes</small><b class=red>${f(rec)}</b></div><div class=card><small>Stock ao custo</small><b>${f(stock)}</b></div></div>
+ ${(()=>{const l=S.products.filter(p=>p.type=='p'&&(p.min||0)>0&&p.stock<=p.min);return l.length?'<h3>⚠ Material a acabar</h3>'+l.map(p=>`<div class="card row"><span>${p.name}</span><b class=red>${+p.stock.toFixed(2)}</b></div>`).join(''):''})()}<h3>Carteiras</h3>${W.map(w=>w=='Bolso do dono'?`<div class="card row"><span>Bolso do dono (já pôs)</span><b>${f(-bal(w))}</b></div>`:`<div class="card row"><span>${w}</span><b>${f(bal(w))}</b></div>`).join('')}
+ <h3>Despesas do mês</h3>${Object.keys(bc).length?Object.entries(bc).map(([c,v])=>`<div class="card row"><span>${c}</span><b class=red>${f(v)}</b></div>`).join(''):'<div class=card>Sem despesas este mês.</div>'}<button class="btn g" onclick=bk()>Descarregar cópia de segurança</button>`}
+function sell(){
+ const sub=cart.reduce((a,c)=>a+c.q*c.pr,0),tot=Math.max(sub-dc,0);
+ return `<h3>Carrinho</h3>`+(cart.length?cart.map(c=>`<div class=card><div class=row><span>${P(c.id).name}</span><b>${f(c.q*c.pr)}</b></div><div class=row><span class=q><button onclick="qty('${c.id}',-1)">−</button>${c.q}<button onclick="qty('${c.id}',1)">+</button></span><input type=number inputmode=decimal value="${c.pr}" onchange="setP('${c.id}',this.value)" style="width:130px" title="Preço"></div></div>`).join(''):'<div class=card>Toque num item abaixo para adicionar.</div>')+
+ `<input type=number inputmode=decimal placeholder="Desconto (MT)" value="${dc||''}" onchange="setD(this.value)">
+ <div class="card row"><b>Total</b><b class=big>${f(tot)}</b></div>
+ <select id=pw>${W.slice(0,6).map(w=>`<option>${w}</option>`).join('')}</select><input id=pp type=number inputmode=decimal value="${tot}" placeholder="Valor pago agora">
+ <select id=pc><option value="">Cliente (só se ficar a dever)</option>${S.clients.map(c=>`<option value="${c.id}">${c.name}</option>`).join('')}</select>
+ <button class=btn onclick=pay()>Cobrar</button><h3>Itens</h3><input placeholder="Buscar produto ou serviço" oninput="flt(this.value)">`+
+ S.products.filter(p=>!(p.cat=='Material'&&!p.price)).map(p=>`<div class="card row it" data-n="${(p.name+' '+(p.cat||'')).toLowerCase()}" onclick="add('${p.id}')"><span>${p.name}<small>${p.cat||''}${p.type=='p'?' · Stock: '+p.stock:''}</small></span><b>${f(p.price)}</b></div>`).join('')+(S.products.length?'':'<div class=card>Cadastre itens no Catálogo.</div>')}
+function flt(v){document.querySelectorAll('.it').forEach(e=>e.style.display=e.dataset.n.includes(v.toLowerCase())?'':'none')}
+function add(id){const c=cart.find(x=>x.id==id);c?c.q++:cart.push({id,q:1,pr:P(id).price});render();scrollTo(0,0)}
+function setP(id,v){cart.find(x=>x.id==id).pr=+v||0;render()}
+function setD(v){dc=+v||0;render()}
+function qty(id,d){const c=cart.find(x=>x.id==id);c.q+=d;if(c.q<1)cart=cart.filter(x=>x.id!=id);render()}
+function pay(){
+ if(!cart.length)return alert('O carrinho está vazio.');
+ const sub=cart.reduce((a,c)=>a+c.q*c.pr,0),tot=Math.max(sub-dc,0),w=$('#pw').value,paid=Math.min(Math.max(+$('#pp').value||0,0),tot),cl=$('#pc').value;
+ if(paid<tot&&!cl)return alert('Escolha o cliente para a parte que fica a dever.');
+ for(const c of cart){const p=P(c.id);if(p.type=='p'&&p.stock<c.q)return alert('Stock insuficiente: '+p.name)}
+ const low=[],bn=n=>S.products.find(x=>x.name.toLowerCase()==n.toLowerCase()),items=cart.map(c=>{const p=P(c.id);let cs=p.cost;if(p.type=='p')p.stock-=c.q;(p.use||[]).forEach(u=>{const m=bn(u.n);if(m){m.stock-=u.q*c.q;cs+=m.cost*u.q;if(m.stock<=(m.min||0)&&!low.includes(m.name))low.push(m.name)}});return{n:p.name,q:c.q,p:c.pr,c:cs}});
+ if(paid>0)S.moves.push({id:uid(),d:Date.now(),k:'venda',t:'Venda',w,a:paid});
+ if(paid<tot)S.clients.find(x=>x.id==cl).debt+=tot-paid;
+ const sid=uid();S.sales.push({id:sid,d:Date.now(),items,tot,dc,paid,cl});cart=[];dc=0;save();render();if(ask&&confirm('Venda registada. Ver o recibo para imprimir?')){rsel=sid;go('rec')}else alert('Venda registada.'+(low.length?'\nAtenção, material a acabar: '+low.join(', '):''))}
+function cat(){
+ const cs=[...new Set(S.products.map(p=>p.cat).filter(Boolean))];
+ return `<button class="btn g" onclick=imp()>Carregar tabela de preços</button><h3>Novo item</h3><input id=qn placeholder="Nome"><input id=qg list=cl placeholder="Categoria (ex.: Reprografia)"><datalist id=cl>${cs.map(c=>`<option>${c}</option>`).join('')}</datalist>
+ <select id=qt><option value=s>Serviço (sem stock)</option><option value=p>Produto (com stock)</option></select>
+ <div class=grid><input id=qc type=number inputmode=decimal placeholder="Custo"><input id=qr type=number inputmode=decimal placeholder="Preço de venda"></div>
+ <input id=qs type=number placeholder="Stock inicial (só produtos)"><button class=btn onclick=addP()>Guardar item</button>
+ <h3>Itens (${S.products.length})</h3><input placeholder="Buscar no catálogo" oninput="flt(this.value)">`+
+ S.products.map(p=>`<div class="card row it" data-n="${(p.name+' '+(p.cat||'')).toLowerCase()}"><span>${p.name}<small>${p.cat||''} · ${p.type=='p'?'Stock '+p.stock+' · ':''}custo ${f(p.cost)}</small></span><b>${f(p.price)}</b><span><button onclick="edP('${p.id}')">✎</button>${p.type=='p'?`<button onclick="repor('${p.id}')">+</button>`:''}<button onclick="delP('${p.id}')">✕</button></span></div>`).join('')}
+function addP(){const n=$('#qn').value.trim();if(!n)return alert('Escreva o nome.');S.products.push({id:uid(),name:n,cat:$('#qg').value.trim(),type:$('#qt').value,cost:+$('#qc').value||0,price:+$('#qr').value||0,stock:+$('#qs').value||0});save();render()}
+function imp(){if(!confirm('Carregar a tabela de preços? Itens que já existem não se repetem.'))return;
+ const have=new Set(S.products.map(p=>p.name.toLowerCase()));let n=0;
+ T.split('\n').forEach(l=>{const[c,nm,pr,t,co]=l.split('|');if(!nm||have.has(nm.toLowerCase()))return;S.products.push({id:uid(),name:nm,cat:c,type:t||'s',cost:+co||0,price:+pr,stock:0});n++});
+ save();render();alert(n+' itens carregados.')}
+function repor(id){const p=P(id),q=+prompt('Quantas unidades entraram em stock?');if(!q||q<=0)return;const c=prompt('Custo por unidade (deixe vazio para manter '+p.cost+'):');p.stock+=q;if(c)p.cost=+c;save();render()}
+function delP(id){if(confirm('Apagar este item?')){S.products=S.products.filter(p=>p.id!=id);save();render()}}
+function mov(){return `<button class="btn g" onclick="go('ext')">Extrato completo e relatório para o banco</button><h3>Registar movimento</h3><select id=mt><option value=out>Saída (despesa)</option><option value=wd>Retirada do sócio (não é despesa)</option><option value=in>Entrada (aporte / ajuste)</option></select>
+ <select id=mc>${CATS.map(c=>`<option>${c}</option>`).join('')}</select><input id=md placeholder="Descrição (ex.: táxi para buscar papel)"><input id=mv type=number inputmode=decimal placeholder="Valor (MT)"><select id=mw>${opts()}</select>
+ <button class=btn onclick=addM()>Guardar</button><h3>Passar dinheiro entre carteiras</h3><div class=grid><select id=tf1>${opts()}</select><select id=tf2>${opts()}</select></div><input id=tfv type=number inputmode=decimal placeholder="Valor (MT)"><button class="btn g" onclick=addT()>Passar</button><h3>Últimos movimentos</h3>`+
+ S.moves.slice(-40).reverse().map(m=>`<div class="card row"><span>${m.t}<small>${m.c?m.c+' · ':''}${m.w} · ${dt(m.d)}</small></span><b class="${m.a<0?'red':'ok'}">${f(m.a)}</b>${m.k=='despesa'||m.k=='aporte'||m.k=='retirada'?`<span>${m.k=='despesa'?`<button onclick="edM('${m.id}')">✎</button>`:''}<button onclick="delM('${m.id}')">✕</button></span>`:''}</div>`).join('')}
+function edM(id){const m=S.moves.find(x=>x.id==id),i=+prompt('Nova categoria: '+CATS.map((c,i)=>(i+1)+'='+c).join('  '))-1;if(!CATS[i])return;m.c=CATS[i];save();render()}
+function delM(id){if(!confirm('Apagar este movimento? O saldo da carteira será recalculado.'))return;S.moves=S.moves.filter(x=>x.id!=id);(S.del=S.del||[]).push(id);save();render()}
+function addM(){const v=+$('#mv').value;if(!v||v<=0)return alert('Indique o valor.');const mt=$('#mt').value,o=mt=='out'||mt=='wd',w=$('#mw').value,c=$('#mc').value;
+ if(o&&w!='Bolso do dono'&&bal(w)<v&&!confirm('Saldo de '+w+' insuficiente. Registar mesmo assim?'))return;
+ S.moves.push(mt=='wd'?{id:uid(),d:Date.now(),k:'retirada',c:'Retirada do sócio',t:$('#md').value||'Retirada do sócio',w,a:-v}:{id:uid(),d:Date.now(),k:o?'despesa':'aporte',c:o?c:'',t:$('#md').value||(o?c:'Aporte'),w,a:o?-v:v});save();render()}
+function cli(){return `<h3>Novo cliente</h3><input id=cn placeholder="Nome"><input id=cp placeholder="Telefone" inputmode=tel><button class=btn onclick=addC()>Guardar cliente</button><h3>Clientes</h3>`+
+ [...S.clients].sort((a,b)=>b.debt-a.debt).map(c=>`<div class="card row"><span>${c.name}<small>${c.phone||''}</small></span><b class="${c.debt>0?'red':''}">${c.debt>0?'Deve '+f(c.debt):'Sem dívida'}</b>${c.debt>0?`<button onclick="recC('${c.id}')">Receber</button>`:''}</div>`).join('')}
+function addC(){const n=$('#cn').value.trim();if(!n)return alert('Escreva o nome.');S.clients.push({id:uid(),name:n,phone:$('#cp').value,debt:0});save();render()}
+function recC(id){const c=S.clients.find(x=>x.id==id),v=+prompt('Valor recebido de '+c.name+' (MT):',c.debt);if(!v||v<=0)return;
+ const i=+prompt('Carteira: '+W.map((w,i)=>(i+1)+'='+w).join('  '),1)-1;if(!W[i])return;
+ const x=Math.min(v,c.debt);c.debt-=x;S.moves.push({id:uid(),d:Date.now(),k:'recebimento',t:'Recebido de '+c.name,w:W[i],a:x});save();render()}
+async function onUser(u){user=u;await sync(true);mig();mig2();mig3();mig4();mig5();mig6();mig7()}
+async function login(sign){const e=$('#em').value,p=$('#pw2').value,r=sign?await sb.auth.signUp({email:e,password:p}):await sb.auth.signInWithPassword({email:e,password:p});
+ if(r.error)return alert(r.error.message);if(r.data.session){await onUser(r.data.user);render()}else alert('Confirme o email e depois entre.')}
+async function out(){await sb.auth.signOut();user=null;render()}
+(async()=>{snapAll();
+ if(SUPABASE_URL){
+  if(!window.supabase)await new Promise(r=>{const x=document.createElement('script');x.src='https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.js';x.onload=x.onerror=r;document.head.appendChild(x)});
+  if(!window.supabase)offline=true;else{sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);const{data}=await sb.auth.getSession();if(data.session)await onUser(data.session.user)}}
+ render();
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});addEventListener('online',()=>sync(true));
+ setInterval(()=>{if(!document.hidden)sync()},20000)})();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
